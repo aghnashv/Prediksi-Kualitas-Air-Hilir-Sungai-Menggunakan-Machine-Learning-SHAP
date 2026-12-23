@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard | Prediksi BOD Hilir Sungai Berbasis Stasiun Hulu – ML & SHAP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="no-data">
+<div class="app">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">💧</div>
+      <div>
+        <h1>River Dashboard</h1>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-page="overview" class="active">Ringkasan</button>
+      <button data-page="data">Data & Pemasangan Stasiun</button>
+      <button data-page="eda">Eksplorasi Data (EDA)</button>
+      <button data-page="method">Metodologi & Skenario</button>
+      <button data-page="model">Kinerja Model</button>
+      <button data-page="shap">Explainable AI (SHAP)</button>
+    </nav>
+    <div class="side-foot">
+      <b>Sumber data:</b> <span id="side-source">Belum ada data</span><br />
+      <b>Target:</b> BOD hilir (mg/L)<br />
+      <b>Model terbaik:</b> <span id="side-best">–</span>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+    <div class="header">
+      <div class="eyebrow">Dashboard Penelitian · Tata Tulis & Metode Penelitian</div>
+      <h2>Pemodelan Prediktif Kualitas Air Hilir Sungai Berdasarkan Stasiun Pemantauan Hulu Menggunakan Machine Learning dan Explainable AI (SHAP)</h2>
+      <p>Memprediksi konsentrasi <b>BOD (Biochemical Oxygen Demand) hilir</b> dari parameter fisikokimia stasiun hilir dan hulu, membandingkan Random Forest & XGBoost, serta menafsirkan kontribusi fitur dengan TreeSHAP.</p>
+    </div>
+
+    <!-- ========== SUMBER DATA CARD ========== -->
+    <div class="source-card">
+      <div>
+        <div class="source-eyebrow">SUMBER DATA</div>
+        <div class="source-title" id="source-title">Belum ada dataset dimuat</div>
+        <div class="source-sub" id="source-sub">Unggah file CSV untuk menampilkan grafik dan ringkasan data.</div>
+      </div>
+      <div class="source-actions">
+        <button type="button" class="btn ghost data-only" id="btn-clear-data">Kosongkan</button>
+        <button type="button" class="btn primary" id="btn-open-upload">+ Tambah Data</button>
+      </div>
+    </div>
+
+    <!-- ========== 1. RINGKASAN ========== -->
+    <section class="page active data-only" id="page-overview">
+      <h3 class="page-title">Ringkasan Penelitian</h3>
+      <p class="page-sub" id="ov-sub">Indikator utama dari alur pemrosesan data dan eksperimen.</p>
+
+      <div class="grid g-4">
+        <div class="card kpi"><div class="label">Data Mentah</div><div class="value" id="k-raw">–</div><div class="sub" id="k-raw-sub">baris observasi stasiun</div></div>
+        <div class="card kpi"><div class="label">Pasangan Hulu–Hilir</div><div class="value" id="k-pair">–</div><div class="sub" id="k-pair-sub">observasi tahun yang sama</div></div>
+        <div class="card kpi"><div class="label">Sungai Terpasangkan</div><div class="value" id="k-river">–</div><div class="sub">sungai unik (River_Key)</div></div>
+        <div class="card kpi"><div class="label">Latih / Uji</div><div class="value" id="k-split">–</div><div class="sub" id="k-split-sub">pembagian temporal</div></div>
+      </div>
+
+      <div class="grid g-5" style="margin-top:16px">
+        <div class="card kpi hl"><div class="label">R² Terbaik (Uji)</div><div class="value" id="k-r2">–</div><div class="sub" id="k-r2-sub">–</div></div>
+        <div class="card kpi hl"><div class="label">Akurasi Kelas BOD</div><div class="value" id="k-acc">–</div><div class="sub" id="k-acc-sub">–</div></div>
+        <div class="card kpi hl"><div class="label">RMSE Terbaik</div><div class="value" id="k-rmse">–</div><div class="sub">mg/L (rata-rata 5 seed)</div></div>
+        <div class="card kpi hl"><div class="label">MAE Terbaik</div><div class="value" id="k-mae">–</div><div class="sub">mg/L (rata-rata 5 seed)</div></div>
+        <div class="card kpi hl"><div class="label">ΔRMSE Integrasi Hulu</div><div class="value" id="k-delta">–</div><div class="sub" id="k-delta-sub">–</div></div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3>Alur Penelitian</h3>
+        <p class="hint">Tahapan dari data mentah hingga interpretasi model.</p>
+        <div class="flow">
+          <div class="step"><div class="n">1</div><b>Sanitasi Data</b><span>Standarisasi kolom, konversi numerik, filter validitas fisik (pH, DO, BOD).</span></div>
+          <div class="step"><div class="n">2</div><b>Paired Station</b><span>Identifikasi U/S & D/S, ekstraksi nama sungai, merge per sungai & tahun.</span></div>
+          <div class="step"><div class="n">3</div><b>Skenario Fitur</b><span>A: hilir saja (5 fitur). B: hilir + hulu (11 fitur). Bebas target leakage.</span></div>
+          <div class="step"><div class="n">4</div><b>Temporal Split</b><span>Pemisahan kronologis data latih & uji. CV: TimeSeriesSplit.</span></div>
+          <div class="step"><div class="n">5</div><b>Pemodelan</b><span>KNN Imputer ➜ StandardScaler ➜ RF / XGBoost, evaluasi multi-seed.</span></div>
+          <div class="step"><div class="n">6</div><b>XAI (SHAP)</b><span>TreeSHAP: summary, dependence, & waterfall untuk model terbaik.</span></div>
+        </div>
+      </div>
+
+      <div class="grid g-2" style="margin-top:16px">
+        <div class="card">
+          <h3>Perbandingan RMSE Antar Skenario</h3>
+          <p class="hint">Semakin rendah semakin baik. Skenario B menambahkan parameter stasiun hulu.</p>
+          <div class="chart-box"><canvas id="ov-rmse"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Temuan Utama</h3>
+          <div class="insight">
+            <h4>✅ Ringkasan Hasil Pemodelan</h4>
+            <ul id="ov-findings"></ul>
+          </div>
+          <div class="insight warn">
+            <h4>⚠️ Catatan keterbatasan</h4>
+            <ul>
+              <li>Jumlah pasangan observasi saat ini: <b id="ov-n">–</b> baris.</li>
+              <li>Pemasangan stasiun berbasis teks lokasi (regex U/S – D/S) atau pasangan langsung, belum memakai koordinat/jarak aliran.</li>
+              <li>Data bersifat tahunan (rerata), sehingga dinamika musiman tidak tertangkap.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 2. DATA ========== -->
+    <section class="page data-only" id="page-data">
+      <h3 class="page-title">Data & Pemasangan Stasiun Hulu–Hilir</h3>
+      <p class="page-sub" id="d-sub">Seluruh angka di halaman ini dihitung langsung dari data yang dimasukkan.</p>
+
+      <div class="grid g-3">
+        <div class="card">
+          <h3>Klasifikasi Tipe Stasiun</h3>
+          <p class="hint">Berdasarkan pola teks lokasi: U/S, UPSTREAM (hulu) dan D/S, DOWNSTREAM (hilir).</p>
+          <div class="chart-box short"><canvas id="d-type"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Pasangan Observasi per Tahun</h3>
+          <p class="hint">Warna menandai pembagian data latih dan data uji.</p>
+          <div class="chart-box short"><canvas id="d-year"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Pasangan per Sungai</h3>
+          <p class="hint">Jumlah baris pasangan untuk setiap River_Key.</p>
+          <div class="chart-box short"><canvas id="d-river"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid g-12" style="margin-top:16px">
+        <div class="card">
+          <h3>Kelengkapan Data (Missing Value)</h3>
+          <p class="hint">Persentase nilai kosong pada data berpasangan, ditangani dengan KNN Imputer yang di-fit hanya pada data latih.</p>
+          <div class="chart-box tall"><canvas id="d-missing"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Perbandingan Hulu vs Hilir per Sungai</h3>
+              <p class="hint" style="margin:0">Rata-rata parameter di stasiun hulu (U/S) dan hilir (D/S) pada data berpasangan.</p>
+            </div>
+            <div class="controls">
+              <select id="d-param"></select>
+            </div>
+          </div>
+          <div class="chart-box tall"><canvas id="d-compare"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <div>
+            <h3>Tabel Data Berpasangan (paired_df)</h3>
+            <p class="hint" style="margin:0" id="d-table-info">–</p>
+          </div>
+          <div class="controls">
+            <select id="d-filter-river"><option value="">Semua sungai</option></select>
+            <div class="seg" id="d-filter-split">
+              <button data-v="" class="active">Semua</button><button data-v="train">Latih</button><button data-v="test">Uji</button>
+            </div>
+            <input type="search" id="d-search" placeholder="Cari lokasi…" />
+          </div>
+        </div>
+        <div class="table-wrap"><table id="d-table"></table></div>
+      </div>
+    </section>
+
+    <!-- ========== 3. EDA ========== -->
+    <section class="page data-only" id="page-eda">
+      <h3 class="page-title">Eksplorasi Data (EDA)</h3>
+      <p class="page-sub">Distribusi target dan hubungan antarparameter fisikokimia hulu & hilir.</p>
+
+      <div class="grid g-4" id="eda-stats"></div>
+
+      <div class="grid g-2" style="margin-top:16px">
+        <div class="card">
+          <h3>Distribusi BOD Hilir (Target)</h3>
+          <p class="hint">Histogram distribusi nilai BOD hilir pada data latih dan uji.</p>
+          <div class="chart-box"><canvas id="e-hist"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>Hubungan Fitur vs BOD Hilir</h3>
+              <p class="hint" style="margin:0">Pilih fitur untuk melihat sebaran terhadap target.</p>
+            </div>
+            <select id="e-feat"></select>
+          </div>
+          <div class="chart-box"><canvas id="e-scatter"></canvas></div>
+          <div class="legend-inline" style="margin-top:6px"><span><i style="background:#0891b2"></i>Data latih</span><span><i style="background:#f59e0b"></i>Data uji</span><span id="e-rho"></span></div>
+        </div>
+      </div>
+
+      <div class="grid g-21" style="margin-top:16px">
+        <div class="card">
+          <h3>Matriks Korelasi Spearman</h3>
+          <p class="hint">Korelasi monotonik (pairwise complete observations). Arahkan kursor untuk detail.</p>
+          <div id="e-heat" class="heatmap"></div>
+        </div>
+        <div class="card">
+          <h3>Korelasi Fitur terhadap BOD Hilir</h3>
+          <p class="hint">Diurutkan berdasarkan |ρ| Spearman.</p>
+          <div class="chart-box tall"><canvas id="e-corrbar"></canvas></div>
+          <div class="legend-inline"><span><i style="background:#db2777"></i>Fitur hilir</span><span><i style="background:#2563eb"></i>Fitur hulu</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 4. METODOLOGI ========== -->
+    <section class="page data-only" id="page-method">
+      <h3 class="page-title">Metodologi & Skenario Eksperimen</h3>
+      <p class="page-sub">Desain eksperimen untuk menguji kontribusi informasi stasiun hulu terhadap prediksi BOD hilir.</p>
+
+      <div class="grid g-2">
+        <div class="card">
+          <h3>Skenario A — Hilir Saja</h3>
+          <p class="hint">5 fitur fisikokimia hilir non-target (BOD hilir dikeluarkan untuk mencegah target leakage).</p>
+          <div class="chips" id="m-scenA"></div>
+        </div>
+        <div class="card">
+          <h3>Skenario B — Integrasi Hulu</h3>
+          <p class="hint">5 fitur hilir + 6 parameter hulu lengkap (termasuk BOD hulu) = 11 fitur.</p>
+          <div class="chips" id="m-scenB"></div>
+        </div>
+      </div>
+
+      <div class="grid g-3" style="margin-top:16px">
+        <div class="card">
+          <h3>Variabel Target</h3>
+          <div class="chips" style="margin:8px 0"><span class="chip t">target_BOD_ds</span></div>
+          <p class="muted" style="margin:0">BOD stasiun hilir (mg/L) pada tahun <i>t</i> yang sama dengan pengukuran stasiun hulu.</p>
+        </div>
+        <div class="card">
+          <h3>Blocked Temporal Split</h3>
+          <div class="chart-box short" style="height:150px"><canvas id="m-split"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Pipeline Pra-pemrosesan</h3>
+          <p class="muted" style="margin:6px 0 0">
+            <b>KNNImputer(k=5)</b> ➜ <b>StandardScaler</b> ➜ <b>Regressor</b><br />
+            Seluruh transformasi di-fit <i>hanya</i> pada data latih di dalam pipeline sehingga tidak ada kebocoran informasi dari data uji.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid g-3" style="margin-top:16px">
+        <div class="card">
+          <h3>Baseline Naif</h3>
+          <p class="hint">DummyRegressor (strategi mean) sebagai batas bawah kinerja.</p>
+          <table><tbody><tr><td>strategy</td><td class="num">mean</td></tr></tbody></table>
+        </div>
+        <div class="card">
+          <h3>Random Forest – Ruang Hiperparameter</h3>
+          <p class="hint">GridSearchCV, cv = TimeSeriesSplit(5), skor = neg MSE.</p>
+          <table><tbody>
+            <tr><td>n_estimators</td><td class="num">100, 200, 300</td></tr>
+            <tr><td>max_depth</td><td class="num">5, 10, 15, None</td></tr>
+            <tr><td>min_samples_split</td><td class="num">2, 5, 10</td></tr>
+            <tr><td class="muted">Total kombinasi</td><td class="num muted">36</td></tr>
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>XGBoost – Ruang Hiperparameter</h3>
+          <p class="hint">objective = reg:squarederror.</p>
+          <table><tbody>
+            <tr><td>n_estimators</td><td class="num">100, 200, 300</td></tr>
+            <tr><td>max_depth</td><td class="num">3, 5, 7</td></tr>
+            <tr><td>learning_rate</td><td class="num">0.01, 0.05, 0.1</td></tr>
+            <tr><td>reg_lambda</td><td class="num">1, 5, 10</td></tr>
+            <tr><td class="muted">Total kombinasi</td><td class="num muted">81</td></tr>
+          </tbody></table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3>Metrik Evaluasi</h3>
+        <p class="hint">Setiap model dievaluasi dengan 5 random seed (42–46); dilaporkan rata-rata ± simpangan baku.</p>
+        <div class="grid g-5">
+          <div><b>R²</b><br /><span class="muted">Proporsi variansi BOD hilir yang dijelaskan model.</span></div>
+          <div><b>RMSE (mg/L)</b><br /><span class="muted">Akar rata-rata kuadrat galat; sensitif terhadap galat besar.</span></div>
+          <div><b>MAE (mg/L)</b><br /><span class="muted">Rata-rata galat absolut.</span></div>
+          <div><b>ΔRMSE (%)</b><br /><span class="muted">(RMSE<sub>A</sub> − RMSE<sub>B</sub>) / RMSE<sub>A</sub> × 100; positif = hulu membantu.</span></div>
+          <div><b>Akurasi (%)</b><br /><span class="muted">Akurasi kelas BOD (Rendah &lt;5, Sedang 5–15, Tinggi &gt;15 mg/L) serta 100 − sMAPE.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 5. MODEL ========== -->
+    <section class="page data-only" id="page-model">
+      <h3 class="page-title">Kinerja Model pada Data Uji</h3>
+      <p class="page-sub" id="mo-sub">Rekapitulasi hasil eksperimen. Nilai merupakan rata-rata ± simpangan baku dari 5 seed.</p>
+
+      <div class="insight warn hidden" id="mo-warn"></div>
+
+      <div id="mo-body">
+        <div class="card">
+          <h3>Tabel Rekapitulasi</h3>
+          <div class="table-wrap" style="max-height:none"><table id="mo-table"></table></div>
+        </div>
+
+        <div class="grid g-3" style="margin-top:16px">
+          <div class="card"><h3>R² (↑ lebih baik)</h3><div class="chart-box"><canvas id="mo-r2"></canvas></div></div>
+          <div class="card"><h3>RMSE mg/L (↓ lebih baik)</h3><div class="chart-box"><canvas id="mo-rmse"></canvas></div></div>
+          <div class="card"><h3>MAE mg/L (↓ lebih baik)</h3><div class="chart-box"><canvas id="mo-mae"></canvas></div></div>
+        </div>
+
+        <div class="grid g-2" style="margin-top:16px">
+          <div class="card">
+            <h3>Perbandingan Akurasi Model (%)</h3>
+            <p class="hint">Akurasi kategori BOD (Rendah &lt;5, Sedang 5–15, Tinggi &gt;15 mg/L) dan Akurasi 100 − sMAPE (↑ lebih baik).</p>
+            <div class="chart-box"><canvas id="mo-acc"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Confusion Matrix Kategori BOD (Model Terbaik)</h3>
+            <p class="hint" id="mo-cm-hint">Distribusi prediksi vs aktual pada 3 kategori pencemaran BOD.</p>
+            <div id="mo-cm"></div>
+            <div class="table-wrap" style="margin-top:12px; max-height:none"><table id="mo-cls-report"></table></div>
+          </div>
+        </div>
+
+        <div class="grid g-12" style="margin-top:16px">
+          <div class="card">
+            <h3>ΔRMSE: Dampak Integrasi Hulu</h3>
+            <p class="hint">Persentase penurunan RMSE dari Skenario A ke Skenario B.</p>
+            <div class="chart-box short"><canvas id="mo-delta"></canvas></div>
+            <div class="insight" id="mo-insight"></div>
+          </div>
+          <div class="card">
+            <h3>Aktual vs Prediksi & Analisis Residual (Model Terbaik)</h3>
+            <p class="hint" id="mo-res-hint">Model terbaik Skenario B pada data uji.</p>
+            <!-- Tampilan gambar notebook asli untuk water_dataX.csv -->
+            <div id="mo-res-static">
+              <figure><img src="assets/cell11_0.png" alt="Aktual vs prediksi dan residual" /></figure>
+            </div>
+            <!-- Tampilan grafik interaktif dinamis untuk data baru -->
+            <div id="mo-res-dynamic" class="grid g-2 hidden">
+              <div class="chart-box"><canvas id="mo-avp"></canvas></div>
+              <div class="chart-box"><canvas id="mo-res"></canvas></div>
+            </div>
+            <div class="insight warn" id="mo-res-notes"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 6. SHAP ========== -->
+    <section class="page data-only" id="page-shap">
+      <h3 class="page-title">Explainable AI — SHAP</h3>
+      <p class="page-sub" id="sh-sub">Interpretasi model terbaik Skenario B pada data uji yang telah diimputasi & distandarisasi.</p>
+
+      <div class="insight warn hidden" id="sh-warn"></div>
+
+      <div id="sh-body">
+        <div class="grid g-2">
+          <div class="card">
+            <h3>SHAP Summary / Kepentingan Global</h3>
+            <p class="hint" id="sh-sum-hint">Kontribusi fitur terhadap prediksi BOD hilir.</p>
+            <div id="sh-sum-static">
+              <figure><img src="assets/cell9_0.png" alt="SHAP summary plot" /></figure>
+            </div>
+            <div id="sh-sum-dynamic" class="chart-box tall hidden">
+              <canvas id="sh-imp"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Peringkat Kepentingan Fitur</h3>
+            <p class="hint">Urutan fitur berdasarkan rata-rata kontribusi |SHAP| tertinggi beserta arah pengaruhnya.</p>
+            <div class="table-wrap" style="max-height:none"><table id="sh-rank"></table></div>
+            <div class="legend-inline" style="margin-top:8px"><span><i style="background:#db2777"></i>Hilir</span><span><i style="background:#2563eb"></i>Hulu</span></div>
+          </div>
+        </div>
+
+        <div class="grid g-2" style="margin-top:16px">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>SHAP Waterfall — Dekomposisi Prediksi Lokal</h3>
+                <p class="hint" id="sh-wf-hint" style="margin:0">Kontribusi tiap fitur dari nilai dasar E[f(X)] menuju prediksi f(x).</p>
+              </div>
+              <select id="sh-sample" class="hidden"></select>
+            </div>
+            <div class="chart-box tall"><canvas id="sh-water"></canvas></div>
+            <div class="legend-inline"><span><i style="background:#0ea5e9"></i>Menurunkan prediksi</span><span><i style="background:#f43f5e"></i>Menaikkan prediksi</span><span><i style="background:#94a3b8"></i>Nilai dasar / prediksi</span></div>
+          </div>
+          <div class="card">
+            <h3>SHAP Dependence Plot — Fitur Hulu</h3>
+            <p class="hint" id="sh-dep-hint">Efek non-linear fitur hulu terhadap prediksi BOD hilir.</p>
+            <div id="sh-dep-static">
+              <figure><img src="assets/cell9_1.png" alt="SHAP dependence DO_us" /></figure>
+              <figure style="margin-top:12px"><img src="assets/cell10_0.png" alt="SHAP waterfall asli" /><figcaption>Waterfall plot asli dari notebook (pembanding grafik interaktif di samping).</figcaption></figure>
+            </div>
+            <div id="sh-dep-dynamic" class="chart-box tall hidden">
+              <canvas id="sh-dep"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h3>Interpretasi Hidrologis</h3>
+          <div class="grid g-3" id="sh-hydro"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="foot">Dashboard Penelitian Kualitas Air Sungai · Machine Learning & Explainable AI (SHAP) · Chart.js</div>
+  </main>
+</div>
+
+<!-- ===================== MODAL UNGGAH CSV ===================== -->
+<div class="modal" id="input-modal" aria-hidden="true">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div class="source-eyebrow">SUMBER DATA</div>
+        <h3>Unggah File CSV</h3>
+      </div>
+      <button type="button" class="modal-close" id="modal-close" title="Tutup">✕</button>
+    </div>
+
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="csv-file" accept=".csv,text/csv" />
+      <div class="drop-ico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+      </div>
+      <b id="drop-title">Pilih file CSV atau tarik ke sini</b>
+      <span id="drop-sub">Format: .csv dengan kolom standar CPCB (water_dataX.csv) atau pasangan Hulu–Hilir</span>
+    </label>
+
+    <div class="modal-info">
+      <p>Mendukung format CSV CPCB (<code>water_dataX.csv</code>) maupun CSV berpasangan. Pemasangan stasiun Hulu–Hilir, pemodelan ML, dan analisis SHAP dihitung otomatis.</p>
+      <button type="button" class="link-btn" id="btn-dl-template">Unduh contoh CSV</button>
+    </div>
+
+    <div class="msg" id="csv-msg"></div>
+
+    <div class="modal-foot">
+      <button type="button" class="btn" id="modal-cancel">Batal</button>
+      <button type="button" class="btn primary" id="btn-load-csv" disabled>Muat CSV</button>
+    </div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox"><img alt="" /></div>
+
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
